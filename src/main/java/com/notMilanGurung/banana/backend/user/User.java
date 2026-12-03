@@ -39,6 +39,18 @@ public class User {
   @Column(nullable = false, columnDefinition = "integer default 0")
   @Getter @Setter private int highScore = 0;
 
+  @Column(nullable = false)
+  @Enumerated(EnumType.STRING)
+  @Getter @Setter private UserRole role = UserRole.PLAYER;
+
+  @Column(nullable = false, columnDefinition = "boolean default false")
+  @Getter @Setter private boolean banned = false;
+
+  @Column(length = 500)
+  @Getter @Setter private String banReason;
+
+  @Getter @Setter private LocalDateTime bannedAt;
+
   @CreatedDate 
   @Column(nullable = false, updatable = false)
   @Getter private LocalDateTime createdAt;

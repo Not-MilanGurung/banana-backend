@@ -61,7 +61,7 @@ public class AuthController {
 
     User user = authService.login(request);
     cookieService.addAuthCookies(res,
-        jwtService.generateAccessToken(user.getId(), user.getUsername()),
+        jwtService.generateAccessToken(user.getId(), user.getUsername(), user.getRole()),
         jwtService.generateRefreshToken(user.getId()));
     return ResponseEntity.ok(UserResponse.from(user));
   }
@@ -81,8 +81,13 @@ public class AuthController {
       User user = this.userRepository.findById(id)
                   .orElseThrow(() -> new ErrorResponse(HttpStatus.NOT_FOUND, "User not found"));
 
+      if (user.isBanned()) {
+        cookieService.clearAuthCookies(res);
+        throw new ErrorResponse(HttpStatus.FORBIDDEN, AuthService.formatBanMessage(user));
+      }
+
       cookieService.addAuthCookies(res,
-          jwtService.generateAccessToken(user.getId(), user.getUsername()),
+          jwtService.generateAccessToken(user.getId(), user.getUsername(), user.getRole()),
           jwtService.generateRefreshToken(user.getId())); // rotates the refresh token
       return ResponseEntity.ok().build();
     } catch (JwtException e) {

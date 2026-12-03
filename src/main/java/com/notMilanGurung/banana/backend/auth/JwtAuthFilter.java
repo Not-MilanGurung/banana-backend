@@ -5,10 +5,14 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import com.notMilanGurung.banana.backend.user.User;
+import com.notMilanGurung.banana.backend.user.UserRepository;
+import com.notMilanGurung.banana.backend.user.UserRole;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
@@ -22,10 +26,17 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
   private final JwtService jwtService;
   private final CookieService cookieService;
+  private final UserRepository userRepository;
 
-  public JwtAuthFilter(JwtService jwtService, CookieService cookieService) {
+  public JwtAuthFilter(JwtService jwtService, CookieService cookieService, UserRepository userRepository) {
     this.jwtService = jwtService;
     this.cookieService = cookieService;
+    this.userRepository = userRepository;
+  }
+
+  @Override
+  protected boolean shouldNotFilter(HttpServletRequest req) {
+    return req.getServletPath().startsWith("/auth/");
   }
 
   @Override
@@ -38,17 +49,58 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         Claims claims = jwtService.parse(token);
         if ("access".equals(claims.get("type", String.class))) {
           UUID id = UUID.fromString(claims.getSubject());
-          String username = claims.get("username", String.class);
+          User user = userRepository.findById(id).orElse(null);
+          if (user == null) {
+            chain.doFilter(req, res);
+            return;
+          }
+          if (user.isBanned()) {
+            cookieService.clearAuthCookies(res);
+            res.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            res.setContentType("application/json");
+            res.setCharacterEncoding("UTF-8");
+            String message = AuthService.formatBanMessage(user);
+            res.getWriter().write("{\"error\":\"Account Banned\",\"message\":" + toJsonString(message) + "}");
+            return;
+          }
 
-          AuthPrincipal principal = new AuthPrincipal(id, username);
+          UserRole role = user.getRole();
+          AuthPrincipal principal = new AuthPrincipal(user.getId(), user.getUsername(), role);
 
-          var auth = new UsernamePasswordAuthenticationToken(principal, null, List.of());
+          var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + role.toString()));
+          var auth = new UsernamePasswordAuthenticationToken(principal, null, authorities);
           SecurityContextHolder.getContext().setAuthentication(auth);
         }
       } catch (JwtException | IllegalArgumentException ignored) {
+        System.err.println(ignored);
         // invalid/expired: stay unauthenticated, entry point returns 401
       }
     }
     chain.doFilter(req, res);
+  }
+
+  private static String toJsonString(String value) {
+    if (value == null) return "null";
+    StringBuilder sb = new StringBuilder(value.length() + 2);
+    sb.append('"');
+    for (int i = 0; i < value.length(); i++) {
+      char c = value.charAt(i);
+      switch (c) {
+        case '"' -> sb.append("\\\"");
+        case '\\' -> sb.append("\\\\");
+        case '\n' -> sb.append("\\n");
+        case '\r' -> sb.append("\\r");
+        case '\t' -> sb.append("\\t");
+        default -> {
+          if (c < 0x20) {
+            sb.append(String.format("\\u%04x", (int) c));
+          } else {
+            sb.append(c);
+          }
+        }
+      }
+    }
+    sb.append('"');
+    return sb.toString();
   }
 }
