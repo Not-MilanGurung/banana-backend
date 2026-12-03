@@ -53,7 +53,18 @@ public class AuthService {
     if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
       throw new ErrorResponse(HttpStatus.BAD_REQUEST, "Invalid username or password");
     }
+    if (user.isBanned()) {
+      throw new ErrorResponse(HttpStatus.FORBIDDEN, formatBanMessage(user));
+    }
     return user;
+  }
+
+  public static String formatBanMessage(User user) {
+    String reason = user.getBanReason();
+    if (reason != null && !reason.isBlank()) {
+      return "Your account has been banned: " + reason;
+    }
+    return "Your account has been banned";
   }
 
 }

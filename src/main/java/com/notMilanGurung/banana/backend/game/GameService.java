@@ -2,11 +2,14 @@ package com.notMilanGurung.banana.backend.game;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,12 +17,15 @@ import org.springframework.transaction.annotation.Transactional;
 import com.notMilanGurung.banana.backend.HighScore.HighScore;
 import com.notMilanGurung.banana.backend.HighScore.HighScoreRepository;
 import com.notMilanGurung.banana.backend.exception.ErrorResponse;
+import com.notMilanGurung.banana.backend.game.DTO.AdminGameResponse;
 import com.notMilanGurung.banana.backend.game.DTO.AnswerRequest;
 import com.notMilanGurung.banana.backend.game.DTO.AnswerResult;
 import com.notMilanGurung.banana.backend.game.DTO.GameState;
 import com.notMilanGurung.banana.backend.game.DTO.LeaderboardEntry;
 import com.notMilanGurung.banana.backend.user.User;
 import com.notMilanGurung.banana.backend.user.UserRepository;
+
+import jakarta.persistence.criteria.Predicate;
 
 @Service
 public class GameService {
@@ -139,5 +145,31 @@ public class GameService {
       out.put(d, 0);
     highScoreRepository.findByUser(user).forEach(h -> out.put(h.getDifficulty(), h.getScore()));
     return out;
+  }
+
+  @Transactional(readOnly = true)
+  public List<AdminGameResponse> getGames(UUID userId, Boolean active, Difficulty difficulty) throws ErrorResponse {
+    if (userId != null && !userRepository.existsById(userId)) {
+      throw new ErrorResponse(HttpStatus.NOT_FOUND, "User not found");
+    }
+
+    Specification<Game> spec = (root, query, cb) -> {
+      List<Predicate> predicates = new ArrayList<>();
+      if (userId != null) {
+        predicates.add(cb.equal(root.get("user").get("id"), userId));
+      }
+      if (active != null) {
+        predicates.add(cb.equal(root.get("active"), active));
+      }
+      if (difficulty != null) {
+        predicates.add(cb.equal(root.get("difficulty"), difficulty));
+      }
+      return cb.and(predicates.toArray(Predicate[]::new));
+    };
+
+    return gameRepository.findAll(spec, Sort.by(Sort.Direction.DESC, "createdAt"))
+        .stream()
+        .map(AdminGameResponse::from)
+        .toList();
   }
 }
