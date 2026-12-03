@@ -84,6 +84,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleRuntimeException(Exception ex) {
+        System.err.println(ex.getMessage());
         Map<String, Object> response = new HashMap<>();
         response.put("error", "Internal Server Error");
         response.put("message", "Please try again later or contact the admin");
