@@ -5,10 +5,12 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import com.notMilanGurung.banana.backend.user.UserRole;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
@@ -39,13 +41,16 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         if ("access".equals(claims.get("type", String.class))) {
           UUID id = UUID.fromString(claims.getSubject());
           String username = claims.get("username", String.class);
+          UserRole role = UserRole.valueOf(claims.get("role", String.class));
 
-          AuthPrincipal principal = new AuthPrincipal(id, username);
+          AuthPrincipal principal = new AuthPrincipal(id, username, role);
 
-          var auth = new UsernamePasswordAuthenticationToken(principal, null, List.of());
+          var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + role.toString()));
+          var auth = new UsernamePasswordAuthenticationToken(principal, null, authorities);
           SecurityContextHolder.getContext().setAuthentication(auth);
         }
       } catch (JwtException | IllegalArgumentException ignored) {
+        System.err.println(ignored);
         // invalid/expired: stay unauthenticated, entry point returns 401
       }
     }

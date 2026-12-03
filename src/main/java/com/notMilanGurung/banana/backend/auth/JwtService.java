@@ -8,6 +8,8 @@ import javax.crypto.SecretKey;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import com.notMilanGurung.banana.backend.user.UserRole;
+
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtBuilder;
 import io.jsonwebtoken.Jwts;
@@ -29,15 +31,15 @@ public class JwtService {
     this.refreshExp = refreshExp;
   }
 
-  public String generateAccessToken(UUID id, String username) {
-    return build(id, username, accessExp, "access");
+  public String generateAccessToken(UUID id, String username, UserRole role) {
+    return build(id, username, role, accessExp, "access");
   }
 
   public String generateRefreshToken(UUID id) {
-    return build(id, null, refreshExp, "refresh");
+    return build(id, null, null, refreshExp, "refresh");
   }
 
-  private String build(UUID subject, String username, long exp, String type) {
+  private String build(UUID subject, String username, UserRole role, long exp, String type) {
     Date now = new Date();
     final JwtBuilder builder = Jwts.builder()
         .subject(subject.toString())
@@ -48,6 +50,9 @@ public class JwtService {
     
     if (username != null) {
       builder.claim("username", username);
+    }
+    if (role != null) {
+        builder.claim("role", role);
     }
 
     return builder.compact();

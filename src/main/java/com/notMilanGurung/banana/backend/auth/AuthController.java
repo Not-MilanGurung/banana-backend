@@ -61,7 +61,7 @@ public class AuthController {
 
     User user = authService.login(request);
     cookieService.addAuthCookies(res,
-        jwtService.generateAccessToken(user.getId(), user.getUsername()),
+        jwtService.generateAccessToken(user.getId(), user.getUsername(), user.getRole()),
         jwtService.generateRefreshToken(user.getId()));
     return ResponseEntity.ok(UserResponse.from(user));
   }
@@ -82,7 +82,7 @@ public class AuthController {
                   .orElseThrow(() -> new ErrorResponse(HttpStatus.NOT_FOUND, "User not found"));
 
       cookieService.addAuthCookies(res,
-          jwtService.generateAccessToken(user.getId(), user.getUsername()),
+          jwtService.generateAccessToken(user.getId(), user.getUsername(), user.getRole()),
           jwtService.generateRefreshToken(user.getId())); // rotates the refresh token
       return ResponseEntity.ok().build();
     } catch (JwtException e) {
