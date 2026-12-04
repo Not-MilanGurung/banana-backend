@@ -25,4 +25,15 @@ public interface GameRepository extends JpaRepository<Game, UUID>, JpaSpecificat
   @Modifying
   @Query("update Game g set g.active = false where g.user = :user and g.active = true")
   void deactivateAll(@Param("user") User user);
+
+  long countByUser(User user);
+
+  long countByUserAndActiveTrue(User user);
+
+  @Query("select coalesce(max(g.streak), 0) from Game g where g.user = :user")
+  int findBestStreakByUser(@Param("user") User user);
+
+  @Modifying
+  @Query("delete from Game g where g.user = :user")
+  void deleteByUser(@Param("user") User user);
 }

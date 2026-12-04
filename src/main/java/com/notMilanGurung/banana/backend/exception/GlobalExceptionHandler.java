@@ -82,7 +82,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, Object>> handleError(ErrorResponse ex) {
         Map<String, Object> response = new HashMap<>();
 
-        response.put("error", "Error Encountered");
+        response.put("error", ex.getError());
         response.put("message", ex.getMessage());
 
         return new ResponseEntity<>(response, ex.getStatusCode());

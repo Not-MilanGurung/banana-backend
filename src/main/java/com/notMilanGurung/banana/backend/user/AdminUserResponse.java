@@ -12,6 +12,8 @@ public record AdminUserResponse(
     boolean banned,
     String banReason,
     LocalDateTime bannedAt,
+    LocalDateTime deletedAt,
+    LocalDateTime scheduledDeletionAt,
     LocalDateTime createdAt,
     LocalDateTime updatedAt) {
 
@@ -25,6 +27,8 @@ public record AdminUserResponse(
         user.isBanned(),
         user.getBanReason(),
         user.getBannedAt(),
+        user.getDeletedAt(),
+        user.getScheduledDeletionAt(),
         user.getCreatedAt(),
         user.getUpdatedAt());
   }

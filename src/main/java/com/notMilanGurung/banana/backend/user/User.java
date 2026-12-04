@@ -51,6 +51,10 @@ public class User {
 
   @Getter @Setter private LocalDateTime bannedAt;
 
+  @Getter @Setter private LocalDateTime deletedAt;
+
+  @Getter @Setter private LocalDateTime scheduledDeletionAt;
+
   @CreatedDate 
   @Column(nullable = false, updatable = false)
   @Getter private LocalDateTime createdAt;
@@ -58,5 +62,13 @@ public class User {
   @LastModifiedDate
   @Column(nullable = false)
   @Getter private LocalDateTime updatedAt;
+
+  public boolean isPendingDeletion() {
+    return deletedAt != null;
+  }
+
+  public boolean isDeletionExpired(LocalDateTime now) {
+    return deletedAt != null && scheduledDeletionAt != null && !now.isBefore(scheduledDeletionAt);
+  }
 
 }

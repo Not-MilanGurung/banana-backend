@@ -2,12 +2,14 @@ package com.notMilanGurung.banana.backend.game;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
@@ -22,6 +24,7 @@ import com.notMilanGurung.banana.backend.game.DTO.AnswerRequest;
 import com.notMilanGurung.banana.backend.game.DTO.AnswerResult;
 import com.notMilanGurung.banana.backend.game.DTO.GameState;
 import com.notMilanGurung.banana.backend.game.DTO.LeaderboardEntry;
+import com.notMilanGurung.banana.backend.game.DTO.PublicGameResponse;
 import com.notMilanGurung.banana.backend.user.User;
 import com.notMilanGurung.banana.backend.user.UserRepository;
 
@@ -130,8 +133,7 @@ public class GameService {
 
   @Transactional(readOnly = true)
   public List<LeaderboardEntry> leaderboard(Difficulty difficulty) {
-    return highScoreRepository.findTop10ByDifficultyOrderByScoreDesc(difficulty).stream()
-        .filter(h -> h.getScore() > 0)
+    return highScoreRepository.findTopByDifficultyForActiveUsers(difficulty, PageRequest.of(0, 10)).stream()
         .map(h -> new LeaderboardEntry(h.getUser().getUsername(), h.getScore()))
         .toList();
   }
@@ -140,6 +142,11 @@ public class GameService {
   public Map<Difficulty, Integer> myHighScores(String username) throws ErrorResponse {
     User user = userRepository.findByUsername(username)
         .orElseThrow(() -> new ErrorResponse(HttpStatus.UNAUTHORIZED, "User not found"));
+    return highScoresFor(user);
+  }
+
+  @Transactional(readOnly = true)
+  public Map<Difficulty, Integer> highScoresFor(User user) {
     Map<Difficulty, Integer> out = new EnumMap<>(Difficulty.class);
     for (Difficulty d : Difficulty.values())
       out.put(d, 0);
@@ -153,6 +160,26 @@ public class GameService {
       throw new ErrorResponse(HttpStatus.NOT_FOUND, "User not found");
     }
 
+    return findGames(userId, active, difficulty).stream()
+        .map(AdminGameResponse::from)
+        .toList();
+  }
+
+  @Transactional(readOnly = true)
+  public List<PublicGameResponse> getPublicGames(String username, Boolean active, Difficulty difficulty) throws ErrorResponse {
+    User user = userRepository.findByUsername(username)
+        .orElseThrow(() -> new ErrorResponse(HttpStatus.NOT_FOUND, "User not found"));
+
+    if (user.isPendingDeletion() || user.isDeletionExpired(LocalDateTime.now())) {
+      throw new ErrorResponse(HttpStatus.NOT_FOUND, "User not found");
+    }
+
+    return findGames(user.getId(), active, difficulty).stream()
+        .map(PublicGameResponse::from)
+        .toList();
+  }
+
+  private List<Game> findGames(UUID userId, Boolean active, Difficulty difficulty) {
     Specification<Game> spec = (root, query, cb) -> {
       List<Predicate> predicates = new ArrayList<>();
       if (userId != null) {
@@ -167,9 +194,6 @@ public class GameService {
       return cb.and(predicates.toArray(Predicate[]::new));
     };
 
-    return gameRepository.findAll(spec, Sort.by(Sort.Direction.DESC, "createdAt"))
-        .stream()
-        .map(AdminGameResponse::from)
-        .toList();
+    return gameRepository.findAll(spec, Sort.by(Sort.Direction.DESC, "createdAt"));
   }
 }
