@@ -1,5 +1,6 @@
 package com.notMilanGurung.banana.backend.auth;
 
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -19,9 +20,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import com.notMilanGurung.banana.backend.exception.ErrorResponse;
+import com.notMilanGurung.banana.backend.user.AccountCleanupService;
 import com.notMilanGurung.banana.backend.user.User;
 import com.notMilanGurung.banana.backend.user.UserRepository;
-import com.notMilanGurung.banana.backend.user.UserResponse;;
+import com.notMilanGurung.banana.backend.user.UserResponse;
 
 @RestController
 @RequestMapping("/auth")
@@ -32,12 +34,19 @@ public class AuthController {
   private final JwtService jwtService;
   private final CookieService cookieService;
   private final UserRepository userRepository;
+  private final AccountCleanupService accountCleanupService;
 
-  public AuthController(AuthService authService, JwtService jwtService, CookieService cookieService, UserRepository userRepository) {
+  public AuthController(
+      AuthService authService,
+      JwtService jwtService,
+      CookieService cookieService,
+      UserRepository userRepository,
+      AccountCleanupService accountCleanupService) {
     this.authService = authService;
     this.jwtService = jwtService;
     this.cookieService = cookieService;
     this.userRepository = userRepository;
+    this.accountCleanupService = accountCleanupService;
   }
 
   @PostMapping("/register")
@@ -46,20 +55,36 @@ public class AuthController {
       @ApiResponse(responseCode = "200", description = "User successfully registered"),
       @ApiResponse(responseCode = "400", description = "Username taken")
   })
-  public ResponseEntity<User> register(@Valid @RequestBody RegisterRequest request) throws ErrorResponse {
-    return ResponseEntity.status(200).body(authService.register(request));
+  public ResponseEntity<UserResponse> register(@Valid @RequestBody RegisterRequest request) throws ErrorResponse {
+    return ResponseEntity.status(200).body(UserResponse.from(authService.register(request)));
   }
 
   @PostMapping("/login")
   @Operation(summary = "Login an existing user")
   @ApiResponses(value = {
       @ApiResponse(responseCode = "200", description = "Login successful!"),
-      @ApiResponse(responseCode = "400", description = "Authencication failed")
+      @ApiResponse(responseCode = "400", description = "Authentication failed")
   })
   public ResponseEntity<UserResponse> login(@Valid @RequestBody LoginRequest request,
       HttpServletResponse res) throws ErrorResponse {
 
     User user = authService.login(request);
+    cookieService.addAuthCookies(res,
+        jwtService.generateAccessToken(user.getId(), user.getUsername(), user.getRole()),
+        jwtService.generateRefreshToken(user.getId()));
+    return ResponseEntity.ok(UserResponse.from(user));
+  }
+
+  @PostMapping("/recover")
+  @Operation(summary = "Recover an account scheduled for deletion within the grace period")
+  @ApiResponses(value = {
+      @ApiResponse(responseCode = "200", description = "Account recovered and logged in"),
+      @ApiResponse(responseCode = "400", description = "Invalid credentials or account not pending deletion"),
+      @ApiResponse(responseCode = "410", description = "Account deletion grace period has expired")
+  })
+  public ResponseEntity<UserResponse> recover(@Valid @RequestBody LoginRequest request,
+      HttpServletResponse res) throws ErrorResponse {
+    User user = authService.recover(request);
     cookieService.addAuthCookies(res,
         jwtService.generateAccessToken(user.getId(), user.getUsername(), user.getRole()),
         jwtService.generateRefreshToken(user.getId()));
@@ -84,6 +109,15 @@ public class AuthController {
       if (user.isBanned()) {
         cookieService.clearAuthCookies(res);
         throw new ErrorResponse(HttpStatus.FORBIDDEN, AuthService.formatBanMessage(user));
+      }
+
+      if (user.isPendingDeletion()) {
+        cookieService.clearAuthCookies(res);
+        if (user.isDeletionExpired(LocalDateTime.now())) {
+          accountCleanupService.purgeUser(user.getId());
+          throw new ErrorResponse(HttpStatus.UNAUTHORIZED, "Account deletion grace period has expired");
+        }
+        throw new ErrorResponse(HttpStatus.FORBIDDEN, "Account Pending Deletion", AuthService.formatDeletionMessage(user));
       }
 
       cookieService.addAuthCookies(res,
