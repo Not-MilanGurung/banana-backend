@@ -55,12 +55,11 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             return;
           }
           if (user.isBanned()) {
-            cookieService.clearAuthCookies(res);
-            res.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            res.setContentType("application/json");
-            res.setCharacterEncoding("UTF-8");
-            String message = AuthService.formatBanMessage(user);
-            res.getWriter().write("{\"error\":\"Account Banned\",\"message\":" + toJsonString(message) + "}");
+            writeForbidden(res, "Account Banned", AuthService.formatBanMessage(user));
+            return;
+          }
+          if (user.isPendingDeletion()) {
+            writeForbidden(res, "Account Pending Deletion", AuthService.formatDeletionMessage(user));
             return;
           }
 
@@ -77,6 +76,14 @@ public class JwtAuthFilter extends OncePerRequestFilter {
       }
     }
     chain.doFilter(req, res);
+  }
+
+  private void writeForbidden(HttpServletResponse res, String error, String message) throws IOException {
+    cookieService.clearAuthCookies(res);
+    res.setStatus(HttpServletResponse.SC_FORBIDDEN);
+    res.setContentType("application/json");
+    res.setCharacterEncoding("UTF-8");
+    res.getWriter().write("{\"error\":" + toJsonString(error) + ",\"message\":" + toJsonString(message) + "}");
   }
 
   private static String toJsonString(String value) {
